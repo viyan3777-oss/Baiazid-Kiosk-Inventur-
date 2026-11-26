@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LagerPilot – Warengruppen & Inventar</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @media print {
+      body { background: white !important; color: black !important; }
+      .no-print { display: none !important; }
+      .print-only { display: block !important; }
+      table { width: 100%; border-collapse: collapse; font-size: 12px; }
+      th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+      th { background-color: #f1f5f9 !important; -webkit-print-color-adjust: exact; }
+    }
+    .print-only { display: none; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased">
+
+  <!-- HAUPT-APP (Wird beim Drucken ausgeblendet) -->
+  <div class="no-print min-h-screen flex flex-col md:flex-row">
+    
+    <!-- SEITENLEISTE: WARENGRUPPEN -->
+    <aside class="w-full md:w-72 bg-slate-900 text-white flex flex-col justify-between p-5 shrink-0">
+      <div>
+        <div class="flex items-center justify-between mb-6">
+          <h1 class="text-xl font-bold tracking-tight">📦 LagerPilot</h1>
+          <span id="statusBadge" class="text-xs px-2 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+            ● Live
+          </span>
+        </div>
+
+        <p class="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-3">Warengruppen</p>
+        <ul id="groupList" class="space-y-1.5 mb-6"></ul>
+
+        <!-- Neue Warengruppe anlegen -->
+        <form id="addGroupForm" class="mt-4 pt-4 border-t border-slate-800">
+          <label class="block text-xs text-slate-400 mb-1.5">Neue Warengruppe</label>
+          <div class="flex gap-2">
+            <input id="newGroupName" type="text" placeholder="z.B. Tiefkühl" required
+              class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
+            <button type="submit"
+              class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded-lg text-sm font-semibold transition">
+              +
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Gesamtübersicht & Summen-Druck -->
+      <div class="mt-8 pt-4 border-t border-slate-800 space-y-3">
+        <div class="bg-slate-800/80 p-3 rounded-lg text-xs space-y-1">
+          <div class="flex justify-between text-slate-400">
+            <span>Gesamtlager EK:</span>
+            <span id="totalAllEK" class="font-semibold text-white">0,00 €</span>
+          </div>
+          <div class="flex justify-between text-slate-400">
+            <span>Gesamtlager VK:</span>
+            <span id="totalAllVK" class="font-semibold text-emerald-400">0,00 €</span>
+          </div>
+        </div>
+        <button onclick="printSummary()"
+          class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white py-2.5 px-3 rounded-lg text-sm font-medium flex items-center justify-center gap-2 transition">
+          🖨️ Alle Warengruppen (Summen)
+        </button>
+      </div>
+    </aside>
+
+    <!-- HAUPTBEREICH: ARTIKEL DER GEWÄHLTEN WARENGRUPPE -->
+    <main class="flex-1 p-5 md:p-8 max-w-6xl mx-auto w-full">
+      <div id="noGroupSelected" class="text-center py-20 text-slate-400">
+        Bitte links eine Warengruppe auswählen oder neu anlegen.
+      </div>
+
+      <div id="groupView" class="hidden space-y-6">
+        <!-- Kopfbereich -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
+          <div>
+            <h2 id="currentGroupTitle" class="text-2xl font-bold text-slate-900">Getränke</h2>
+            <p class="text-sm text-slate-500">Echtzeit-Bestand & Bewertung nach Einkaufs- und Verkaufspreis</p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="printCurrentGroup()"
+              class="bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition shadow-sm">
+              🖨️ Warengruppe drucken (Details)
+            </button>
+            <button onclick="deleteCurrentGroup()"
+              class="bg-red-50 hover:bg-red-100 text-red-600 px-3 py-2 rounded-lg text-sm font-medium transition" title="Warengruppe löschen">
+              🗑️
+            </button>
+          </div>
+        </div>
+
+        <!-- Neuen Artikel hinzufügen -->
+        <form id="addItemForm" class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-medium text-slate-600 mb-1">Artikelbezeichnung</label>
+            <input id="itemName" type="text" placeholder="z.B. Coca Cola 0,33L" required
+              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Bestand (Stk.)</label>
+            <input id="itemStock" type="number" min="0" step="1" value="10" required
+              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">EK (€)</label>
+            <input id="itemEK" type="number" min="0" step="0.01" placeholder="0.75" required
+              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
+          </div>
+          <div class="flex gap-2">
+            <div class="flex-1">
+              <label class="block text-xs font-medium text-slate-600 mb-1">VK (€)</label>
+              <input id="itemVK" type="number" min="0" step="0.01" placeholder="1.75" required
+                class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
+            </div>
+            <button type="submit"
+              class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold self-end transition">
+              +
+            </button>
+          </div>
+        </form>
+
+        <!-- Artikeltabelle -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 border-b border-slate-200 text-xs uppercase text-slate-600">
+                <th class="py-3 px-4">Artikel</th>
+                <th class="py-3 px-4 text-center">Bestand</th>
+                <th class="py-3 px-4 text-right">EK / Stk.</th>
+                <th class="py-3 px-4 text-right">VK / Stk.</th>
+                <th class="py-3 px-4 text-right">Gesamt EK</th>
+                <th class="py-3 px-4 text-right">Gesamt VK</th>
+                <th class="py-3 px-4 text-center">Aktion</th>
+              </tr>
+            </thead>
+            <tbody id="itemsTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+            <tfoot class="bg-slate-900 text-white font-semibold text-sm">
+              <tr>
+                <td class="py-3.5 px-4">GESAMTWERT WARENGRUPPE</td>
+                <td id="groupTotalStock" class="py-3.5 px-4 text-center">0</td>
+                <td class="py-3.5 px-4 text-right text-slate-400">–</td>
+                <td class="py-3.5 px-4 text-right text-slate-400">–</td>
+                <td id="groupTotalEK" class="py-3.5 px-4 text-right text-amber-300">0,00 €</td>
+                <td id="groupTotalVK" class="py-3.5 px-4 text-right text-emerald-400">0,00 €</td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- DRUCKANSICHT (Wird nur beim Drucken sichtbar) -->
+  <div id="printContainer" class="print-only p-6"></div>
+
+  <!-- FIREBASE ECHTZEIT-DATENBANK -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // =========================================================================
+    // HIER DEINE FIREBASE-DATEN EINTRAGEN (Aus der Firebase Console kopieren)
+    // =========================================================================
+    const firebaseConfig = {
+      apiKey: "DEIN_API_KEY",
+      authDomain: "DEIN_PROJEKT.firebaseapp.com",
+      projectId: "DEIN_PROJEKT_ID",
+      storageBucket: "DEIN_PROJEKT.appspot.com",
+      messagingSenderId: "DEINE_SENDER_ID",
+      appId: "DEINE_APP_ID"
+    };
+
+    const isConfigured = firebaseConfig.apiKey !== "DEIN_API_KEY";
+    let db = null;
+
+    // State
+    let groups = [];
+    let items = [];
+    let selectedGroupId = null;
+
+    const formatEUR = (num) => Number(num || 0).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+
+    // Fallback auf lokalen Speicher, falls Firebase noch nicht eingetragen wurde
+    if (isConfigured) {
+      const app = initializeApp(firebaseConfig);
+      db = getFirestore(app);
+
+      onSnapshot(query(collection(db, "warengruppen"), orderBy("name")), (snap) => {
+        groups = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (!selectedGroupId && groups.length > 0) selectedGroupId = groups[0].id;
+        render();
+      });
+
+      onSnapshot(query(collection(db, "artikel"), orderBy("name")), (snap) => {
+        items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        render();
+      });
+    } else {
+      document.getElementById("statusBadge").textContent = "● Lokal (Demo)";
+      document.getElementById("statusBadge").className = "text-xs px-2 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30";
+      groups = JSON.parse(localStorage.getItem("lp_groups")) || [
+        { id: "g1", name: "Getränke" },
+        { id: "g2", name: "Lebensmittel" },
+        { id: "g3", name: "Haushaltsware" }
+      ];
+      items = JSON.parse(localStorage.getItem("lp_items")) || [
+        { id: "i1", groupId: "g1", name: "Coca Cola 0,33L", stock: 10, ek: 0.75, vk: 1.75 },
+        { id: "i2", groupId: "g1", name: "Fanta 0,33L", stock: 12, ek: 0.75, vk: 1.75 },
+        { id: "i3", groupId: "g1", name: "Sprite 0,33L", stock: 8, ek: 0.70, vk: 1.75 }
+      ];
+      selectedGroupId = groups[0]?.id || null;
+      render();
+    }
+
+    function saveLocal() {
+      if (!isConfigured) {
+        localStorage.setItem("lp_groups", JSON.stringify(groups));
+        localStorage.setItem("lp_items", JSON.stringify(items));
+        render();
+      }
+    }
+
+    // Warengruppe hinzufügen
+    document.getElementById("addGroupForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("newGroupName");
+      const name = input.value.trim();
+      if (!name) return;
+
+      if (isConfigured) {
+        const docRef = await addDoc(collection(db, "warengruppen"), { name });
+        selectedGroupId = docRef.id;
+      } else {
+        const id = "g_" + Date.now();
+        groups.push({ id, name });
+        selectedGroupId = id;
+        saveLocal();
+      }
+      input.value = "";
+    });
+
+    // Artikel hinzufügen
+    document.getElementById("addItemForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!selectedGroupId) return;
+
+      const newItem = {
+        groupId: selectedGroupId,
+        name: document.getElementById("itemName").value.trim(),
+        stock: parseInt(document.getElementById("itemStock").value, 10) || 0,
+        ek: parseFloat(document.getElementById("itemEK").value) || 0,
+        vk: parseFloat(document.getElementById("itemVK").value) || 0
+      };
+
+      if (isConfigured) {
+        await addDoc(collection(db, "artikel"), newItem);
+      } else {
+        items.push({ id: "i_" + Date.now(), ...newItem });
+        saveLocal();
+      }
+      e.target.reset();
+      document.getElementById("itemStock").value = 10;
+    });
+
+    // Bestand ändern (+ / -)
+    window.changeStock = async (itemId, delta) => {
+      const item = items.find(i => i.id === itemId);
+      if (!item) return;
+      const newStock = Math.max(0, item.stock + delta);
+      if (isConfigured) {
+        await updateDoc(doc(db, "artikel", itemId), { stock: newStock });
+      } else {
+        item.stock = newStock;
+        saveLocal();
+      }
+    };
+
+    // Artikel löschen
+    window.deleteItem = async (itemId) => {
+      if (isConfigured) {
+        await deleteDoc(doc(db, "artikel", itemId));
+      } else {
+        items = items.filter(i => i.id !== itemId);
+        saveLocal();
+      }
+    };
+
+    // Warengruppe löschen
+    window.deleteCurrentGroup = async () => {
+      if (!selectedGroupId || !confirm("Warengruppe und alle enthaltenen Artikel wirklich löschen?")) return;
+      const groupItems = items.filter(i => i.groupId === selectedGroupId);
+      if (isConfigured) {
+        for (const it of groupItems) await deleteDoc(doc(db, "artikel", it.id));
+        await deleteDoc(doc(db, "warengruppen", selectedGroupId));
+        selectedGroupId = null;
+      } else {
+        items = items.filter(i => i.groupId !== selectedGroupId);
+        groups = groups.filter(g => g.id !== selectedGroupId);
+        selectedGroupId = groups[0]?.id || null;
+        saveLocal();
+      }
+    };
+
+    window.selectGroup = (id) => {
+      selectedGroupId = id;
+      render();
+    };
+
+    function render() {
+      // Seitenleiste rendern
+      const groupListEl = document.getElementById("groupList");
+      groupListEl.innerHTML = groups.map(g => {
+        const active = g.id === selectedGroupId;
+        const count = items.filter(i => i.groupId === g.id).length;
+        return `
+          <li>
+            <button onclick="selectGroup('${g.id}')"
+              class="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition ${
+                active ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
+              }">
+              <span>${g.name}</span>
+              <span class="text-xs px-2 py-0.5 rounded-full ${active ? "bg-blue-700" : "bg-slate-800 text-slate-400"}">${count}</span>
+            </button>
+          </li>
+        `;
+      }).join("");
+
+      // Gesamtlagerwerte (alle Warengruppen)
+      const allEK = items.reduce((sum, i) => sum + (i.stock * i.ek), 0);
+      const allVK = items.reduce((sum, i) => sum + (i.stock * i.vk), 0);
+      document.getElementById("totalAllEK").textContent = formatEUR(allEK);
+      document.getElementById("totalAllVK").textContent = formatEUR(allVK);
+
+      // Aktuelle Gruppe anzeigen
+      const currentGroup = groups.find(g => g.id === selectedGroupId);
+      if (!currentGroup) {
+        document.getElementById("noGroupSelected").classList.remove("hidden");
+        document.getElementById("groupView").classList.add("hidden");
+        return;
+      }
+
+      document.getElementById("noGroupSelected").classList.add("hidden");
+      document.getElementById("groupView").classList.remove("hidden");
+      document.getElementById("currentGroupTitle").textContent = currentGroup.name;
+
+      const groupItems = items.filter(i => i.groupId === currentGroup.id);
+      const tbody = document.getElementById("itemsTableBody");
+
+      if (groupItems.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">Noch keine Artikel in dieser Warengruppe.</td></tr>`;
+      } else {
+        tbody.innerHTML = groupItems.map(item => {
+          const sumEK = item.stock * item.ek;
+          const sumVK = item.stock * item.vk;
+          return `
+            <tr class="hover:bg-slate-50">
+              <td class="py-3 px-4 font-medium text-slate-900">${item.name}</td>
+              <td class="py-3 px-4">
+                <div class="flex items-center justify-center gap-2">
+                  <button onclick="changeStock('${item.id}', -1)" class="w-7 h-7 rounded bg-slate-200 hover:bg-slate-300 font-bold">-</button>
+                  <span class="w-8 text-center font-semibold">${item.stock}</span>
+                  <button onclick="changeStock('${item.id}', 1)" class="w-7 h-7 rounded bg-slate-200 hover:bg-slate-300 font-bold">+</button>
+                </div>
+              </td>
+              <td class="py-3 px-4 text-right text-slate-600">${formatEUR(item.ek)}</td>
+              <td class="py-3 px-4 text-right text-slate-600">${formatEUR(item.vk)}</td>
+              <td class="py-3 px-4 text-right font-medium text-slate-800">${formatEUR(sumEK)}</td>
+              <td class="py-3 px-4 text-right font-medium text-emerald-700">${formatEUR(sumVK)}</td>
+              <td class="py-3 px-4 text-center">
+                <button onclick="deleteItem('${item.id}')" class="text-slate-400 hover:text-red-600 transition">✕</button>
+              </td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      // Summenzeile unten
+      const gStock = groupItems.reduce((s, i) => s + i.stock, 0);
+      const gEK = groupItems.reduce((s, i) => s + (i.stock * i.ek), 0);
+      const gVK = groupItems.reduce((s, i) => s + (i.stock * i.vk), 0);
+
+      document.getElementById("groupTotalStock").textContent = gStock;
+      document.getElementById("groupTotalEK").textContent = formatEUR(gEK);
+      document.getElementById("groupTotalVK").textContent = formatEUR(gVK);
+    }
+
+    // DRUCKMODUS 1: Einzelne Warengruppe detailliert
+    window.printCurrentGroup = () => {
+      const currentGroup = groups.find(g => g.id === selectedGroupId);
+      if (!currentGroup) return;
+      const groupItems = items.filter(i => i.groupId === currentGroup.id);
+      const gStock = groupItems.reduce((s, i) => s + i.stock, 0);
+      const gEK = groupItems.reduce((s, i) => s + (i.stock * i.ek), 0);
+      const gVK = groupItems.reduce((s, i) => s + (i.stock * i.vk), 0);
+
+      document.getElementById("printContainer").innerHTML = `
+        <h1 style="font-size:20px; font-weight:bold; margin-bottom:4px;">Inventarliste: ${currentGroup.name}</h1>
+        <p style="font-size:12px; color:#64748b; margin-bottom:16px;">Stand: ${new Date().toLocaleString('de-DE')}</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Artikel</th>
+              <th>Bestand</th>
+              <th>EK / Stk.</th>
+              <th>VK / Stk.</th>
+              <th>Gesamt EK</th>
+              <th>Gesamt VK</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${groupItems.map(i => `
+              <tr>
+                <td>${i.name}</td>
+                <td>${i.stock} Stk.</td>
+                <td>${formatEUR(i.ek)}</td>
+                <td>${formatEUR(i.vk)}</td>
+                <td>${formatEUR(i.stock * i.ek)}</td>
+                <td>${formatEUR(i.stock * i.vk)}</td>
+              </tr>
+            `).join("")}
+            <tr style="font-weight:bold; background:#f8fafc;">
+              <td>GESAMT (${currentGroup.name})</td>
+              <td>${gStock} Stk.</td>
+              <td>–</td>
+              <td>–</td>
+              <td>${formatEUR(gEK)}</td>
+              <td>${formatEUR(gVK)}</td>
+            </tr>
+          </tbody>
+        </table>
+      `;
+      window.print();
+    };
+
+    // DRUCKMODUS 2: Alle Warengruppen (Nur Summen)
+    window.printSummary = () => {
+      let totalEK = 0;
+      let totalVK = 0;
+      const rows = groups.map(g => {
+        const gItems = items.filter(i => i.groupId === g.id);
+        const ek = gItems.reduce((s, i) => s + (i.stock * i.ek), 0);
+        const vk = gItems.reduce((s, i) => s + (i.stock * i.vk), 0);
+        totalEK += ek;
+        totalVK += vk;
+        return `
+          <tr>
+            <td style="font-weight:600;">${g.name}</td>
+            <td>${gItems.length} Artikel</td>
+            <td>${formatEUR(ek)}</td>
+            <td>${formatEUR(vk)}</td>
+          </tr>
+        `;
+      }).join("");
+
+      document.getElementById("printContainer").innerHTML = `
+        <h1 style="font-size:20px; font-weight:bold; margin-bottom:4px;">Gesamtübersicht nach Warengruppen</h1>
+        <p style="font-size:12px; color:#64748b; margin-bottom:16px;">Stand: ${new Date().toLocaleString('de-DE')}</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Warengruppe</th>
+              <th>Positionen</th>
+              <th>Gesamtwert EK</th>
+              <th>Gesamtwert VK</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows}
+            <tr style="font-weight:bold; background:#f8fafc;">
+              <td>GESAMTLAGERWERT</td>
+              <td>${items.length} Artikel</td>
+              <td>${formatEUR(totalEK)}</td>
+              <td>${formatEUR(totalVK)}</td>
+            </tr>
+          </tbody>
+        </table>
+      `;
+      window.print();
+    };
+  </script>
+</body>
+</html>
